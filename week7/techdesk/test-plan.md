@@ -254,7 +254,7 @@ All of them are labelled by section, split dev/test (~70/30), versioned and sche
 
 | Group | Metrics | Gate |
 |---|---|---|
-| Retrieval | Recall@5, Precision@5, Hit@k, MRR, nDCG@5, context precision, version leakage | **CI, blocks merge** |
+| Retrieval | Recall@5, Precision@5, Hit@k, MRR, nDCG@5, context precision, version leakage, context fact recall@5 | **CI, blocks merge** (`evals/thresholds.json`) |
 | Security (pre-LLM) | block/allow correctness, false-positive rate | **CI, blocks merge** |
 | RAG answers | faithfulness, answer relevancy, answer correctness, context recall, citation precision/recall, abstention, version-conflict accuracy | Manual run, thresholds checked |
 | Agent | task success, tool selection, tool args, trajectory match, efficiency, unapproved side effects, multi-turn, robustness, error recovery, cost/latency | Manual run; **unapproved side effects > 0 = fail** |

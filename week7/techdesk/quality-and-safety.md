@@ -123,10 +123,17 @@ For each query, the retrieved list is compared with the labelled relevant sectio
 | **nDCG@k** | "Is the ranking good, with graded relevance?" | discounted gain of the actual ranking ÷ the ideal ranking |
 | **Context precision** (rank-weighted) | "Are the relevant chunks ranked above the noise?" | average precision over the positions of relevant chunks |
 | **Version leakage** | "Did a filtered query return the wrong version?" | wrong-version results ÷ results |
+| **Context fact recall@k** | "Is the *answer text* actually in what we retrieved?" | required facts (from `rag.jsonl`) found in the top-k retrieved contexts ÷ required facts |
 
 Precision@5 is naturally low when a question has only one or two relevant sections
 (the maximum is then 0.2–0.4). That is why we gate on recall, nDCG and context precision,
 and only report precision@k.
+
+**Lesson from Phase 2: section-level metrics can be gamed.** Shrinking chunks to ~16
+tokens *raised* recall@5 (0.725 → 0.854) because every tiny chunk carries its heading path,
+so search matched section titles, while the chunks no longer held the answers. Context
+fact recall caught it (1.000 → 0.688), so it is part of the CI gate. Rule: always gate on
+at least one metric that checks *content*, not just *location*.
 
 ### C.2 Answer metrics (generation quality)
 

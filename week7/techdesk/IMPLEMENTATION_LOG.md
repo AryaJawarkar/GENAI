@@ -205,3 +205,59 @@ pipeline with 4 chunking strategies (FR-1…4, FR-7a).
 
 ### Commit
 - `feat(techdesk): phase 1 corpus + ingestion` (pushed to `origin/main`; hash in `git log`)
+
+---
+
+## Phase 2: Golden datasets + retrieval eval (2026-12-22)
+
+**Goal:** labelled datasets and a no-LLM retrieval eval that gates CI (FR-22, FR-23, FR-6).
+
+### Steps
+1. Listed all 78 section ids in the corpus (`parse_sections`), so every label could be checked against a real id.
+2. `evals/datasets.py`: pydantic schemas (`RetrievalCase`, `RagCase`, `Fact`, `Relevance`, `Manifest`), all `frozen` + `extra="forbid"`; id patterns `ret-NNN` / `rag-NNN`; filters reuse `SearchFilters`; JSONL loader reports `file:line` on bad JSON.
+3. Wrote the cases in a throwaway script (scratchpad) that serialises to JSONL, to avoid hand-typed JSON mistakes. The JSONL files are the source of truth.
+   - `evals/data/retrieval.jsonl`: **64 queries** (44 dev / 20 test), graded labels (2 = answers it, 1 = supporting), tags: fact, table, multi-section, error-code, version-trap (same question with different version filters), keyword, how-to, paraphrase, typo.
+   - `evals/data/rag.jsonl`: **40 questions** (28 dev / 12 test): 26 answerable lookups, 6 **calculations** (battery life, GPIO current budget, energy, fps…), 7 **unanswerable** (price, K2 release, Windows, Wi-Fi range, licence, CEO, training), with reference answers and required facts (string or number + tolerance).
+   - `evals/data/manifest.json`: dataset versions + changelog.
+4. `evals/metrics/retrieval.py`: hit@k, precision@k, recall@k, reciprocal rank, nDCG@k (gain 2^g−1, each section credited once), context precision@k (rank-weighted), version leakage, `best_threshold`. Chunks map to sections via `section_ids`, so labels work for every chunker.
+5. `evals/retrieval_eval.py`: builds a fresh temporary index of `data/docs` for the chosen strategy, runs all queries (depth 10, k=5), per-tag breakdown, failure list, score-threshold analysis, run metadata (timestamp, git commit, config + hash, dataset versions), saves JSON to `evals/results/`, prints markdown; `--gate` checks `evals/thresholds.json`.
+6. **First baseline** (heading, dev): recall@5 0.886, MRR 0.847, nDCG@5 0.821, leakage 0. Weak: keyword (MRR 0.70), error codes (0.71), the typo query (0).
+7. **Score-threshold finding:** unanswerable questions mentioning "Kestrel SDK" score high on doc intros (licence question 0.78, Windows 0.69) while one answerable question scores 0.40; the best cut-off is only 82% accurate. So the score **can't** decide "I don't know"; that is the LLM's grounding job. Set `min_score = 0.30` as a safety floor only (config comment explains).
+8. Test split, **once**: recall@5 0.725 (lower than dev). Reviewed all 9 failures by hand:
+   - real retrieval misses (weight in a table, tiny "Installation" section, error-code intro outranking the table, release notes) → left as they are, for Phase 3
+   - legit partial recall (supporting section missed) → fine
+   - **one label gap (mine)**: the Thermal Guide intro states the 85/95 °C limits but wasn't labelled for ret-007/ret-060 → added as grade 1, dataset version 1.0.1, reason in the manifest changelog. Effect: 0.721 → 0.725, so the number was already honest.
+9. Compared chunkers for information (the real choice is Phase 3, on dev): on test, fixed256 recall 0.838, fixed512 0.854, parent 0.775, heading 0.725. On dev, heading had the best MRR/nDCG. Earlier single-query evidence ("fixed512 misses voltage") was **not** representative; aggregate numbers matter.
+10. **Deliberate break #1:** heading `max_tokens` 180 → 20, gate **passed**, and section metrics went *up* (recall 0.854, hit@3 1.0). Cause: every tiny chunk carries its heading path, so search matches section titles and section labels credit it, while the chunks no longer contain the answers. **The metric was gameable.**
+11. Added `evals/metrics/rag.py` (`numbers_in`, `fact_in_text`, `fact_recall`: strings case/space-insensitive, numbers with tolerance, digits glued to letters like `E42` not counted) and **context fact recall@5** in the eval (required facts of answerable non-calc `rag.jsonl` cases must appear in the top-5 retrieved *context text*).
+12. Re-ran: normal heading fact recall **1.000**; broken heading **0.688**. Added `fact_recall@5 ≥ 0.85` to the gate.
+13. **Deliberate break #2** (same change): gate **FAILED** (`fact_recall@5 = 0.688 < min 0.850`, exit 1). Reverted and confirmed with `git diff` (no change).
+14. `evals/thresholds.json`: test baseline minus ~0.02 for float noise (recall@5 ≥ 0.70, MRR ≥ 0.73, nDCG@5 ≥ 0.70, hit@3 ≥ 0.78, fact_recall@5 ≥ 0.85, leakage ≤ 0). Rule written in the file: only raise.
+15. Tests: `test_metrics.py` (hand-calculated worked example for every metric, fact matcher cases), `test_datasets.py` (unique ids, 70/30 split, **labels point at real sections**, known versions, version traps filtered, key tags in both splits, answerable/unanswerable completeness, **every non-calc fact literally appears in its labelled sections**), `test_retrieval_eval.py` (runner with the fake embedder, gate logic, thresholds file, `main` save + gate).
+16. CI: new job `retrieval-eval` in `.github/workflows/techdesk-ci.yml` (cached model, `--split test --gate`, results uploaded as an artifact). mypy and coverage now include `evals/`.
+17. Docs: requirements FR-23 (+ fact recall), quality-and-safety C.1 (new metric + "gameable metric" lesson), test-plan gate row, README (eval commands + baseline table).
+
+### Problems & fixes
+| Problem | Fix |
+|---|---|
+| Hand-calculated nDCG literal 0.649019 failed | My arithmetic: 3.5 / 5.392789 = **0.649015**. The formula-based assert in the same test passed; corrected the literal |
+| `main()` crashed printing the saved path outside the project (`relative_to`) | Print a relative path only when `is_relative_to(PROJECT_ROOT)`; also cleaner timestamps in file names (`…T114840Z`) |
+| Test monkeypatch would have recursed (lambda calling the function it replaced) | `load_thresholds(path=None)` now reads `THRESHOLDS_FILE` at call time; the test patches only the path |
+| mypy: approx inside a tuple compare, loop over two case types, bare `dict`, re-exported `json` | Split asserts, build an `(id, filters)` list, `dict[str, Any]`, removed the indirection |
+| ruff: import order, long line, `zip(x, x[1:])` | `--fix`, line split, `itertools.pairwise` |
+
+### Decisions
+- **Labels by section, graded 1/2**: survive chunking changes; grade 1 for supporting sections.
+- **Tune on dev, gate on test**, and look at test once per decision.
+- **Fix only genuinely wrong labels**, version-bump the dataset and write down why.
+- **Gate on a content metric (fact recall) as well as location metrics**: learned from the deliberate break.
+- **Score threshold is a floor (0.30), not the refusal mechanism.**
+- Thresholds start at the honest baseline (0.70–0.78), below the aspirational targets in quality-and-safety Part G (0.80–0.90). Phase 3's job is to raise them.
+
+### Verification
+- ruff ✅ · format ✅ · mypy strict (51 files) ✅ · pytest **143 passed**, 97.7% coverage ✅
+- Gate: passes on the real config ✅, fails on a deliberately broken chunker ✅
+- Groq requests used: **0**
+
+### Commit
+- `feat(techdesk): phase 2 golden datasets + retrieval eval gate` (pushed to `origin/main`; hash in `git log`)

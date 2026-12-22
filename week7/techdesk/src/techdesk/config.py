@@ -51,7 +51,10 @@ class Settings(BaseSettings):
     # --- retrieval ----------------------------------------------------------
     collection_name: str = "kestrel_docs"
     top_k: int = Field(default=5, gt=0)
-    min_score: float = Field(default=0.0, ge=0.0, le=1.0)  # tuned in Phase 2
+    # Safety floor only: below this top score, search_docs reports "no relevant docs".
+    # Phase 2 showed scores can't separate answerable from unanswerable questions (an
+    # unanswerable one scored 0.78, an answerable one 0.40), so refusal is the LLM's job.
+    min_score: float = Field(default=0.30, ge=0.0, le=1.0)
 
     # --- agent limits / budgets (NFR-1) ------------------------------------
     max_steps: int = Field(default=6, gt=0)

@@ -1,6 +1,7 @@
 # TechDesk CI (week7/techdesk). Runs only when TechDesk files change.
 # Makes 0 LLM calls, so no secrets are needed.
-# Later phases add the `retrieval-eval` and `security-eval` gate jobs (see week7/techdesk/test-plan.md §7).
+# Jobs: quality (lint/types/audit) · tests (pytest+coverage) · retrieval-eval (quality gate).
+# Phase 6 adds `security-eval` (see week7/techdesk/test-plan.md §7).
 name: TechDesk CI
 
 on:
@@ -69,3 +70,28 @@ jobs:
         with:
           name: techdesk-coverage-xml
           path: week7/techdesk/coverage.xml
+
+  retrieval-eval:
+    name: Retrieval eval gate (test split, real embedding model, 0 LLM calls)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: week7/techdesk/uv.lock
+      - name: Install (locked)
+        run: uv sync --locked
+      - name: Cache embedding model (~90 MB)
+        uses: actions/cache@v4
+        with:
+          path: week7/techdesk/.cache/models
+          key: fastembed-all-MiniLM-L6-v2-v1
+      - name: Retrieval eval with gate (thresholds in evals/thresholds.json)
+        run: uv run python -m evals.retrieval_eval --split test --gate
+      - name: Upload eval results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: techdesk-retrieval-eval
+          path: week7/techdesk/evals/results/*.json

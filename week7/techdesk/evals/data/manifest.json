@@ -1,0 +1,9 @@
+{
+  "datasets": {
+    "retrieval.jsonl": "1.0.1",
+    "rag.jsonl": "1.0.0"
+  },
+  "changelog": [
+    "retrieval 1.0.1: ret-007, ret-060 add k1-thermal-guide.md#intro (grade 1); the intro states the 85/95 \u00b0C limits, label was missing"
+  ]
+}

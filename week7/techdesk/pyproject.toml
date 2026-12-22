@@ -69,7 +69,7 @@ ignore = ["RUF001", "RUF002", "RUF003"]  # allow unicode arrows / symbols in str
 [tool.mypy]
 strict = true
 python_version = "3.13"
-files = ["src", "tests"]
+files = ["src", "tests", "evals"]
 plugins = ["pydantic.mypy"]
 warn_unreachable = true
 
@@ -90,7 +90,7 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 
 [tool.coverage.run]
-source = ["techdesk"]
+source = ["techdesk", "evals"]
 branch = true
 omit = ["*/techdesk/cli.py"]
 

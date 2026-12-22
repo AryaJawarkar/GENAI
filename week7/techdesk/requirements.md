@@ -135,7 +135,9 @@ an AST, not `eval`.
   labelled at the **section** level, split into dev/test (~70/30) and versioned.
   Details: [quality-and-safety.md](quality-and-safety.md) Part B.
 - **FR-23** **Retrieval eval** (no LLM): Recall@k, Precision@k, Hit@k, MRR, nDCG@k,
-  context precision and version leakage.
+  context precision, version leakage, and **context fact recall@k** (required facts present
+  in the retrieved text; added in Phase 2 because section-level metrics can be gamed by
+  tiny chunks).
 - **FR-24** **RAG answer eval**: faithfulness (local NLI, claim by claim), answer
   relevancy (LLM judge), answer correctness (required facts + similarity + judge), context
   recall, citation precision/recall, abstention accuracy and version-conflict accuracy.
