@@ -3,7 +3,7 @@
 An agentic engineering-support assistant: RAG over product docs (Qdrant), tools served over MCP,
 a LangGraph agent with human-in-the-loop ticketing, guardrails, tracing, pytest and a CI eval harness.
 
-**Status:** Phase 4 (typed tools + MCP server) done. Next is Phase 5 (LangGraph agent).
+**Status:** Phase 5 (LangGraph agent) built and tested with a fake LLM; live Groq demo pending approval. Next is Phase 6 (guardrails + security).
 Docs: [requirements.md](requirements.md) (use cases first) · [plan.md](plan.md) ·
 [test-plan.md](test-plan.md) · [quality-and-safety.md](quality-and-safety.md) · [SECURITY.md](SECURITY.md) ·
 [IMPLEMENTATION_LOG.md](IMPLEMENTATION_LOG.md) (every step taken, phase by phase)
@@ -18,7 +18,32 @@ uv run techdesk ingest --all # chunk + embed (dense + BM25) with every strategy 
 uv run techdesk ingest --all --rebuild   # after a schema change (e.g. indexes built before Phase 3)
 uv run techdesk search "How do I enable the NPU?" --version 2.1
 uv run techdesk search "E42" --mode dense --rerank   # override the configured pipeline
+
+# The agent (uses Groq: prints the request budget and asks first; --yes skips the prompt)
+uv run techdesk ask "What is the max input voltage of the K1?"
+uv run techdesk ask --thread demo1 "And the absolute maximum?"   # follow-up in the same thread
+uv run techdesk chat                                             # multi-turn; resume with --thread
 ```
+
+### Agent graph (Phase 5)
+
+```
+START → input_guard ─(blocked)→ END
+            │
+          agent ─(answer)→ output_guard → END
+          ▲   │
+          │   ├─(create_ticket)→ approval ─┐  interrupt(): a human approves or rejects
+          └───┴──────(other tools)───────→ tools
+```
+
+- Tools come from the TechDesk MCP server (stdio subprocess, started once per command; its
+  log goes to `logs/mcp-server.log`). The child gets only `TECHDESK_*` settings, never the key.
+- State is checkpointed to SQLite per thread: conversations resume after a restart, even
+  while a ticket is waiting for approval.
+- ≤ `max_steps` (6) LLM calls per question; the last call has no tools, so it must answer.
+- `approval` only calls `interrupt()`; the ticket is written by `tools` after approval, so a
+  resume can't create it twice.
+- `output_guard` removes any citation that retrieval didn't return (FR-17).
 
 ## MCP server (UC-11)
 

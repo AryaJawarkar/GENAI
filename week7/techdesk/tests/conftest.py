@@ -99,5 +99,6 @@ def settings(tmp_path: Path, clean_env: None) -> Settings:
         tickets_db=tmp_path / "tickets.sqlite",
         checkpoints_db=tmp_path / "checkpoints.sqlite",
         traces_dir=tmp_path / "traces",
+        logs_dir=tmp_path / "logs",
         model_cache_dir=tmp_path / "models",
     )

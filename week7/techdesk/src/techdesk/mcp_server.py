@@ -91,7 +91,8 @@ def build_server(
     cfg = settings or get_settings()
     docs = searcher or DocsSearcher(lambda: _production_retriever(cfg), cfg.max_context_tokens)
     store = tickets or TicketStore(cfg.tickets_db)
-    mcp = FastMCP("techdesk", instructions=INSTRUCTIONS)
+    # WARNING: per-request INFO lines would flood the terminal of whoever runs the agent.
+    mcp = FastMCP("techdesk", instructions=INSTRUCTIONS, log_level="WARNING")
 
     @mcp.tool(
         annotations=ToolAnnotations(title="Search docs", readOnlyHint=True, openWorldHint=False)

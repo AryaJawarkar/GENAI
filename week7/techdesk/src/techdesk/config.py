@@ -47,6 +47,7 @@ class Settings(BaseSettings):
     tickets_db: Path = PROJECT_ROOT / "tickets.sqlite"
     checkpoints_db: Path = PROJECT_ROOT / "checkpoints.sqlite"
     traces_dir: Path = PROJECT_ROOT / "traces"
+    logs_dir: Path = PROJECT_ROOT / "logs"  # e.g. the MCP server's stderr when the agent runs it
     model_cache_dir: Path = PROJECT_ROOT / ".cache" / "models"  # fastembed downloads (git-ignored)
 
     # --- retrieval ----------------------------------------------------------
@@ -69,6 +70,8 @@ class Settings(BaseSettings):
     max_steps: int = Field(default=6, gt=0)
     max_tokens_per_reply: int = Field(default=1024, gt=0)
     max_input_chars: int = Field(default=2000, gt=0)
+    # Client-side pacing for the free Groq key (the SDK also retries 429s with backoff).
+    llm_requests_per_second: float = Field(default=0.5, gt=0)
 
     def require_groq_key(self) -> str:
         """Return the Groq key or fail with a clear message (TC-CFG-01)."""

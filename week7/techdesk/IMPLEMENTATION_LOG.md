@@ -467,3 +467,85 @@ by a thin MCP server over stdio, tested at the function level and over the real 
 
 ### Commit
 - `feat(techdesk): phase 4 typed tools + MCP server` (pushed to `origin/main`)
+
+---
+
+## Phase 5: LangGraph agent (2026-12-22)
+
+**Goal:** the agent graph (FR-13…17) with tools loaded over MCP, a SQLite checkpointer, a
+human approval interrupt before `create_ticket`, a step limit and a citation check, plus
+`ask` / `chat` commands. All tests with a fake LLM (0 LLM calls); a budgeted live demo comes last.
+
+### Steps
+1. Read FR-13…17, TC-GR-01…13, TC-CLI-03 and NFR-1. Checked installed versions (langgraph
+   1.3.5, langchain-core 1.9.6, langchain-groq 1.2.1, checkpoint-sqlite 3.2.0, aiosqlite 0.22.1,
+   langchain-mcp-adapters 0.3.2).
+2. Prototyped the MCP adapter: `load_mcp_tools(session)` gives `StructuredTool`s with
+   `content_and_artifact`; the **structured result is in `ToolMessage.artifact`**; MCP errors
+   come back as `status="error"` messages (no exception).
+3. Found that the MCP stdio child gets only a minimal env (HOME, PATH, …), so `TECHDESK_*`
+   settings must be forwarded explicitly. The child never receives the Groq key.
+4. `llm.py`: `RequestBudget` (charge before every call; a refused charge reserves nothing;
+   `reset` per chat question), `estimate_requests` (questions × `max_steps`),
+   `make_chat_model` (ChatGroq, temperature 0, `max_tokens`, 2 retries, `InMemoryRateLimiter`
+   at `llm_requests_per_second=0.5`, key as `SecretStr`, fails fast without a key).
+5. `agent/state.py`: messages (`add_messages`), `steps`, `retrieved` (thread-wide unique
+   union), `approvals`, `approval_note`, `blocked`, `citation_issues`.
+6. `agent/prompts.py`: system prompt (search first, cite exact strings in brackets, refusal
+   sentence, calculator for all maths, version filter, standalone follow-up queries, tickets
+   only on request, stay on topic) with a **canary** token for Phase 6; fixed messages.
+7. `agent/nodes.py`:
+   - `input_guard`: per-question reset; blocks empty or too-long input with no LLM call
+   - `agent`: charges the budget, step limit (the last allowed call goes to the model
+     **without tools** plus a "answer now" instruction; tool calls on that step are dropped)
+   - `approval`: **pure**, only `interrupt()` and the decision → `approvals[tool_call_id]`
+   - `tools`: custom node; declined tickets → error message with the reason; unknown tool /
+     MCP error / Python exception → error `ToolMessage`; collects `search_docs` citations
+   - `output_guard`: citations `[source § section]` not in `retrieved` are removed and recorded
+8. `agent/graph.py` `build_graph(llm, tools, …)`; `agent/runner.py` `Agent.ask/resume/pending/history`
+   → `TurnResult`. `ask` refuses while a ticket approval is pending (a new message would leave
+   a tool call without a result).
+9. `agent/__init__.py` `open_agent`: one MCP stdio session per command (models load once), the
+   server's stderr → `logs/mcp-server.log`, `AsyncSqliteSaver` on `checkpoints_db`, Groq model.
+10. CLI `ask` / `chat`: print the worst-case request count and confirm (or `--yes`); interactive
+    ticket approval with an optional reject reason; a pending approval left by a crash is
+    settled first; budget per question; clean exits on a missing key or a spent budget.
+    MCP server log level set to WARNING.
+11. Tests:
+    - `tests/fakes.py` `ScriptedChatModel` (replies in order, callables for input-dependent
+      replies, records messages and whether tools were bound)
+    - `test_agent_graph.py` (20): TC-GR-01…13 using the **real MCP tools over an in-memory
+      MCP session**, plus mixed calls, resume without pending, final-step tool call, budget,
+      input guard, invented citations, citations with no search
+    - `test_cli_agent.py` (9): real `open_agent` (real stdio server subprocess + SQLite) with
+      only the model faked: confirmation, tool answer, approve, reject with reason,
+      **crash while paused → resume with `--thread`**, chat memory, missing key, step cap,
+      spent budget
+    - `test_llm_and_helpers.py` (11)
+
+### Problems & fixes
+| Problem | Fix |
+|---|---|
+| `ScriptedChatModel(script=[callable])` crashed: pydantic tried to coerce the callables into `AIMessage` | `SkipValidation` on the script field |
+| `UnsupportedOperation('fileno')` in CLI tests: the MCP stdio client passes our `sys.stderr` to the child, and CliRunner's has no fd | Better design anyway: the SDK `stdio_client(..., errlog=file)` sends server stderr to `logs/mcp-server.log` (the adapter's client has no such option, so the SDK client is used directly with `load_mcp_tools`) |
+| A vacuous assertion of mine (`a and b if c else True`) | Split into two real asserts |
+| langchain-groq stores temperature 0 as 1e-8 | Test asserts `< 1e-6` |
+| ruff: `N818` exception name, `SIM117` nested `async with`, `ANN401`, `S108` | `BudgetExceededError`, combined context managers, typed coroutine factory, non-temp path |
+| mypy: `ChatGroq(model=…)` alias not understood, `Any` returned from an artifact | `model_name=`, explicit `isinstance` narrowing |
+
+### Decisions
+- **Approval node is pure**: LangGraph re-runs an interrupted node from the start on resume,
+  so any side effect there would repeat. The write happens in `tools`, gated by the stored decision.
+- **Custom tools node** instead of the prebuilt `ToolNode` (approval gate + citation capture).
+- **One MCP session per command** (not per tool call): models load once.
+- **Retrieved citations are thread-wide**, so follow-ups can cite earlier turns.
+- **Tests use the production tool path** (MCP adapter over an in-memory session), and the
+  CLI tests use the production `open_agent` wiring with only the model faked.
+
+### Verification
+- ruff ✅ · format ✅ · mypy strict (65 files) ✅ · pytest **301 passed**, 96% coverage ✅ ·
+  no ResourceWarnings with warnings as errors ✅
+- Groq requests used: **0** (live demo pending the user's approval)
+
+### Commit
+- `feat(techdesk): phase 5 LangGraph agent (MCP tools, approval, checkpointer)` (pushed to `origin/main`)
