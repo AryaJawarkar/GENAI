@@ -1,7 +1,7 @@
 """The ``techdesk`` command-line interface.
 
-Commands so far: info, ingest, search. Later phases add ask, chat, tickets, eval,
-experiment, stats, golden and mcp.
+Commands so far: info, ingest, search, mcp. Later phases add ask, chat, tickets, eval,
+stats and golden.
 """
 
 from pathlib import Path
@@ -111,3 +111,11 @@ def search(
     for rank, hit in enumerate(hits, 1):
         preview = hit.text.replace("\n", " ")[:160]
         typer.echo(f"{rank}. {hit.score:.3f}  {hit.citation}\n   {preview}")
+
+
+@app.command()
+def mcp() -> None:
+    """Run the TechDesk MCP server over stdio (for Claude Desktop / Claude Code / the agent)."""
+    from techdesk.mcp_server import main as serve  # deferred: MCP SDK import only when needed
+
+    serve()

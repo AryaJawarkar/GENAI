@@ -380,3 +380,90 @@ on test, raise the CI gate. 0 LLM calls.
 
 ### Commit
 - `feat(techdesk): phase 3 hybrid search, reranker, retrieval experiment` (pushed to `origin/main`)
+
+---
+
+## Phase 4: Typed tools + MCP server (2026-12-22)
+
+**Goal:** four typed tools (FR-8…12) as plain Python functions with Pydantic inputs, served
+by a thin MCP server over stdio, tested at the function level and over the real protocol.
+0 LLM calls.
+
+### Steps
+1. Read the specs (FR-8…12, UC-04/07/08/11, TC-CALC/TKT/MCP) and the week 5 calculator to port.
+   Found **3 holes** in it: `pow()` was an allowed function that skipped the exponent check
+   (`pow(9, pow(9, 9))` hangs), only the exponent was limited (`((10**999)**999)**999`), and
+   `True`/`False` passed as numbers.
+2. Checked the installed SDK: `mcp` 1.30.0 (FastMCP with `annotations`, `structured_output`,
+   in-memory `create_connected_server_and_client_session`), `langchain-mcp-adapters` 0.3.2.
+3. `tools/calc.py`: `calculate(expr) -> CalcResult(expression, result, error)`. It never raises;
+   every power goes through `_safe_pow`, which estimates `exponent*log10|base|` **before**
+   computing; every intermediate result is capped at 1e15; finite and real only; division by
+   zero is explicit for `/ // % 0**-n`; input ≤ 300 chars (protects the parser's recursion);
+   bools rejected; `^` read as power; clear messages ("function 'eval' is not allowed").
+4. `tools/docs.py`: `SearchDocsInput` (query 1–500, top_k 1–10, product/version `^\d+\.\d+$`/
+   doc_type filters), `DocsSearcher` (builds the retriever lazily, once), results via
+   `assemble_context` (token budget, dedupe), each with an exact `citation`;
+   `found=false` + "No relevant documentation found." when nothing comes back (FR-6).
+5. `tools/tickets.py`: `CreateTicketInput` (title 5–120, description 10–4000, severity enum,
+   ≤ 10 cited sources; whitespace stripped; extra fields forbidden), `TicketStore` (SQLite,
+   connection per call, one transaction, `AUTOINCREMENT` → `TD-0001`, parameterised SQL,
+   lazy file creation), `lookup` → `TicketLookup(found, ticket, message)`.
+6. The **field types are shared** (`Annotated[...]` aliases such as `Title`, `Query`,
+   `Expression`), so the model and the MCP signature can't drift apart.
+7. `mcp_server.py`: `build_server(settings, *, searcher=None, tickets=None)` with no I/O;
+   4 tools with docstrings written for the LLM; Pydantic models as return types → structured
+   output + output schemas; `ToolAnnotations` (3 read-only, `create_ticket` a non-idempotent
+   write); validation/index errors → `ToolError` with a short message; logs to **stderr only**
+   (stdout is the protocol); `main()`.
+8. Entry points: `techdesk mcp` (CLI) and the console script `techdesk-mcp` (for MCP host configs).
+9. Tests:
+   - `test_calc.py` (44: TC-CALC-01…05, all three week 5 holes, bombs rejected in < 0.1 s,
+     nesting/length limits)
+   - `test_tickets.py` (TC-TKT-01…04, invalid input writes nothing, SQL injection stored as
+     text, persistence, lazy file, ids never reused)
+   - `test_docs_tool.py` (citations, version filter, FR-6 no-results, budget, lazy-once
+     factory, input validation)
+   - `test_mcp_server.py` (TC-MCP-01 exact tool list + annotations, TC-MCP-02 same result as
+     in-process, TC-MCP-03 7 bad calls → `isError` and the server still answers, TC-MCP-04
+     input schema = Pydantic model schema, search and ticket round trip over MCP, missing
+     index → clean error, no side effects on build, a **real stdio subprocess** test,
+     whitespace-only inputs, production retriever factory)
+10. Manual end-to-end: a stdio client spawned `uv run techdesk-mcp` against the real index
+    and models. Version filtering was right for 2.1 and 1.4; first call 0.44 s (model load),
+    then ~0.03 s; the calculator works.
+11. Docs: README (MCP section, Claude Code / Claude Desktop config, Qdrant single-process
+    lock note), SECURITY.md (tool safety).
+
+### Problems & fixes
+| Problem | Fix |
+|---|---|
+| TC-MCP-04 caught a real mismatch: server `cited_sources: list \| None = None` vs model `list = []` | Server signature now uses the same type and default (`= []`; pydantic copies it per call) |
+| `RuntimeError: Attempted to exit cancel scope in a different task` with an async yield fixture | Known anyio/pytest-asyncio issue; the fixture returns the server and each test opens the session itself (`async with connect(server)`) |
+| Wrong test expectation: `__import__('os').system('ls')` reported "unsupported syntax", not "function not allowed" | The outer node is an attribute call, rejected first (correct). Fixed the test and added bare `__import__('os')` / `eval('1')` cases |
+| `pow(...)` gave a vague "unsupported syntax: Call" | Explicit "function 'pow' is not allowed" / "positional arguments only" |
+| `ResourceWarning: unclosed database` | From **my tests**: `with sqlite3.connect()` commits but doesn't close. Traced with `-X tracemalloc`; now `closing(...)`. Full suite clean with `-W error::ResourceWarning` |
+| Replaced an `assert` in `TicketStore.create` (asserts vanish under `python -O`) | Return the `Ticket` built from the inserted values |
+| A scripted test rewrite (regex) missed several functions | Fixed by hand after reading the file |
+
+### Decisions
+- **Tools are plain functions/classes; MCP is a thin wrapper.** The agent (Phase 5) will use
+  them through an MCP client, and tests can call them in-process (FR-12, FR-14).
+- **Structured output** (Pydantic return types): the agent gets JSON with `found`, citations
+  and errors, not prose to parse.
+- **Errors as values** where the LLM should react (calculator error, `found=false`);
+  `ToolError` (`isError`) for bad arguments or a missing index.
+- **No score-based refusal in `search_docs`** beyond the pipeline floor (Phase 2 finding);
+  grounding checks come in Phases 5/6.
+- **stdio only**, no HTTP listener: nothing exposed on the network.
+- TC-MCP-05 (Claude Desktop / Claude Code by hand) is left for the user to run; the config is
+  in the README.
+
+### Verification
+- ruff ✅ · format ✅ · mypy strict (60 files) ✅ · pytest **262 passed**, 96% coverage ✅ ·
+  no ResourceWarnings with warnings as errors ✅
+- Real stdio server + real models + real index ✅
+- Groq requests used: **0**
+
+### Commit
+- `feat(techdesk): phase 4 typed tools + MCP server` (pushed to `origin/main`)

@@ -3,7 +3,7 @@
 An agentic engineering-support assistant: RAG over product docs (Qdrant), tools served over MCP,
 a LangGraph agent with human-in-the-loop ticketing, guardrails, tracing, pytest and a CI eval harness.
 
-**Status:** Phase 3 (hybrid search + reranker experiment) done. Next is Phase 4 (tools + MCP server).
+**Status:** Phase 4 (typed tools + MCP server) done. Next is Phase 5 (LangGraph agent).
 Docs: [requirements.md](requirements.md) (use cases first) · [plan.md](plan.md) ·
 [test-plan.md](test-plan.md) · [quality-and-safety.md](quality-and-safety.md) · [SECURITY.md](SECURITY.md) ·
 [IMPLEMENTATION_LOG.md](IMPLEMENTATION_LOG.md) (every step taken, phase by phase)
@@ -19,6 +19,40 @@ uv run techdesk ingest --all --rebuild   # after a schema change (e.g. indexes b
 uv run techdesk search "How do I enable the NPU?" --version 2.1
 uv run techdesk search "E42" --mode dense --rerank   # override the configured pipeline
 ```
+
+## MCP server (UC-11)
+
+Four typed tools over stdio: `search_docs` (hybrid retrieval, cited results), `calculator`
+(safe AST maths), `create_ticket` (the only write; SQLite, ids `TD-0001`…) and
+`get_ticket_status`. Read-only tools carry `readOnlyHint`, and `create_ticket` is marked as a
+non-idempotent write, so MCP hosts ask before running it.
+
+```bash
+uv run techdesk ingest            # the server searches the heading index
+uv run techdesk mcp               # serve over stdio (same as: uv run techdesk-mcp)
+```
+
+**Claude Code:**
+
+```bash
+claude mcp add techdesk -- uv --directory /ABSOLUTE/PATH/TO/week7/techdesk run techdesk-mcp
+```
+
+**Claude Desktop** (`claude_desktop_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "techdesk": {
+      "command": "uv",
+      "args": ["--directory", "/ABSOLUTE/PATH/TO/week7/techdesk", "run", "techdesk-mcp"]
+    }
+  }
+}
+```
+
+Note: embedded Qdrant locks `qdrant_data/` to one process. While an MCP host is running the
+server, `techdesk search` / `ingest` in another terminal will be refused, so stop the host first.
 
 ## Development checks (the same as CI)
 
