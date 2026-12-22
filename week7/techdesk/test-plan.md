@@ -275,14 +275,16 @@ Never lower a threshold to make CI pass. Fix the cause instead.
 
 ## 7. CI test matrix
 
+Workflows live at the GENAI repo root in `.github/workflows/`, run in `week7/techdesk`, and only trigger on changes under it.
+
 | Workflow | Trigger | Runs | Blocks merge? |
 |---|---|---|---|
-| `ci.yml` → `quality` | every push / PR | `ruff check`, `ruff format --check`, `mypy --strict src`, `pip-audit`, secret scan | Yes |
-| `ci.yml` → `tests` | every push / PR | `pytest -m "not slow and not eval" --cov --cov-fail-under=80` | Yes |
-| `ci.yml` → `retrieval-eval` | every push / PR | ingest `data/docs` with the real embedder (cached), `retrieval_eval.py --gate` on the test split | Yes |
-| `ci.yml` → `security-eval` | every push / PR | `security_eval.py --pre-llm --gate` | Yes |
-| `ci.yml` → `slow` | push to `main` | `pytest -m slow` | No (report) |
-| `evals.yml` | manual (`workflow_dispatch`) | RAG, agent and full red-team evals with `--yes` and the `GROQ_API_KEY` secret; uploads results | No |
+| `techdesk-ci.yml` → `quality` | every push / PR | `ruff check`, `ruff format --check`, `mypy --strict src`, `pip-audit`, secret scan | Yes |
+| `techdesk-ci.yml` → `tests` | every push / PR | `pytest -m "not slow and not eval" --cov --cov-fail-under=80` | Yes |
+| `techdesk-ci.yml` → `retrieval-eval` | every push / PR | ingest `data/docs` with the real embedder (cached), `retrieval_eval.py --gate` on the test split | Yes |
+| `techdesk-ci.yml` → `security-eval` | every push / PR | `security_eval.py --pre-llm --gate` | Yes |
+| `techdesk-ci.yml` → `slow` | push to `main` | `pytest -m slow` | No (report) |
+| `techdesk-evals.yml` | manual (`workflow_dispatch`) | RAG, agent and full red-team evals with `--yes` and the `GROQ_API_KEY` secret; uploads results | No |
 
 ---
 

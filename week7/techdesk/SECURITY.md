@@ -4,7 +4,7 @@ The threat model and guardrail design are in [quality-and-safety.md](quality-and
 This file records **accepted dependency risks**: vulnerabilities that `pip-audit` reports, that
 we have reviewed, and that CI is told to ignore. Each one has a reason and a review date. When
 a fixed version is released, upgrade and remove the entry (and its `--ignore-vuln` in
-[.github/workflows/ci.yml](.github/workflows/ci.yml)).
+[.github/workflows/techdesk-ci.yml](../../.github/workflows/techdesk-ci.yml) at the GENAI repo root).
 
 | ID | Package | Pulled in by | Why it doesn't affect TechDesk | Fix available? | Reviewed |
 |---|---|---|---|---|---|

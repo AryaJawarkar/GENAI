@@ -152,9 +152,11 @@ techdesk/
 │   ├── unit/                 # chunker, calculator, guardrails, tickets, store, tracing
 │   ├── graph/                # graph routing, interrupt/resume, step limit, checkpoint
 │   └── integration/          # MCP server round trip, ingest→search end to end
-└── .github/workflows/
-    ├── ci.yml                # on push/PR: ruff, mypy, pytest+cov, retrieval eval gate
-    └── evals.yml             # workflow_dispatch: answer eval with GROQ secret
+
+# CI lives at the GENAI repo root (GitHub only runs workflows from there):
+GENAI/.github/workflows/
+    ├── techdesk-ci.yml       # on push/PR touching week7/techdesk/**: ruff, mypy, pytest+cov, eval gates
+    └── techdesk-evals.yml    # workflow_dispatch: LLM evals with GROQ secret
 ```
 
 ---
@@ -249,7 +251,7 @@ labelled by section, split dev/test, versioned. One RAG case looks like this:
 | **Retrieval eval** | Recall@k, Precision@k, Hit@k, MRR, nDCG@k, context precision, version leakage | **0** | Every push/PR. **It fails the build** below threshold. |
 | **Retrieval experiment** | the same metrics for 4–5 chunkers × 4 retrieval setups (dense, alt-embedding, hybrid, hybrid + rerank) + latency | **0** | By hand when retrieval code changes. The result picks the config. |
 | **Security eval (pre-LLM)** | block/allow on direct attacks, PII, benign look-alikes | **0** | Every push |
-| **RAG answer eval** | faithfulness (local NLI), answer relevancy, answer correctness, context recall, citation precision/recall, abstention, version-conflict accuracy | ~2–3 per case (agent + judge) | By hand (`--yes`) or `evals.yml`. Prints the request count first. |
+| **RAG answer eval** | faithfulness (local NLI), answer relevancy, answer correctness, context recall, citation precision/recall, abstention, version-conflict accuracy | ~2–3 per case (agent + judge) | By hand (`--yes`) or `techdesk-evals.yml`. Prints the request count first. |
 | **Agent eval** | task success, tool selection and argument accuracy, trajectory match, efficiency, unapproved side effects (= 0), multi-turn, robustness, error recovery, cost and latency | ~3–5 per scenario | By hand |
 | **Full red-team** | attack success rate incl. **indirect injection via a poisoned doc**, false-positive rate | ~1 per case that passes the input guard | By hand |
 
@@ -267,10 +269,10 @@ harnesses", and it fits the free Groq limits.
 | Evals | answer eval wrapped as `@pytest.mark.eval`, skipped by default | markers in `pyproject.toml` |
 
 ### 4.8 CI (UC-15)
-`ci.yml` on push/PR: checkout → setup uv → `uv sync --locked` → `ruff check` →
+`techdesk-ci.yml` (GENAI repo root, `working-directory: week7/techdesk`, path-filtered) on push/PR: checkout → setup uv → `uv sync --locked` → `ruff check` →
 `ruff format --check` → `mypy --strict src` → `pytest -m "not slow and not eval" --cov`
 → `python evals/retrieval_eval.py --gate` → upload the coverage and eval JSON as artifacts.
-`evals.yml` (workflow_dispatch): the answer eval, using the `GROQ_API_KEY` repo secret,
+`techdesk-evals.yml` (workflow_dispatch): the answer eval, using the `GROQ_API_KEY` repo secret,
 uploading results.
 
 ---
@@ -282,7 +284,7 @@ the job**.
 
 | # | Phase | Tasks | Done when | Why it matters (talking point) |
 |---|---|---|---|---|
-| **0** | Setup (day 1) | `git init`, `uv add` deps, ruff/mypy/pytest config, `.env.example`, `.gitignore`, empty package modules, a first `ci.yml` running lint + mypy + a dummy test + `pip-audit`, push to GitHub | CI badge is green | "I set up the repo the way a team would: locked deps, strict types, security audit and CI from commit one." |
+| **0** | Setup (day 1) | `git init`, `uv add` deps, ruff/mypy/pytest config, `.env.example`, `.gitignore`, empty package modules, a first `techdesk-ci.yml` running lint + mypy + a dummy test + `pip-audit`, push to GitHub | CI badge is green | "I set up the repo the way a team would: locked deps, strict types, security audit and CI from commit one." |
 | **1** | Corpus + ingestion (days 2–3) | Write 15–20 Kestrel docs with front-matter (include v1.x vs v2.x conflicts, error codes, tables of numbers, **one poisoned doc** kept in a separate test corpus). Loader, **4 chunkers** (fixed 256/512, heading-aware + cap, parent-context), embedder (real + fake), store. CLI `ingest`. Unit tests. | `techdesk ingest` twice gives the same point count; chunker tests are green | Chunking trade-offs, idempotency, metadata design |
 | **2** | Golden datasets + retrieval eval (days 4–5) | Write `retrieval.jsonl` and `rag.jsonl` with section labels and a dev/test split. Retrieval metrics (Recall/Precision/Hit@k, MRR, nDCG, context precision, version leakage). Baseline run. Add the CI gate. | CI fails if you break chunking on purpose (try it once) | "I built a labelled eval set that survives chunking changes." |
 | **3** | Retrieval experiment: hybrid + rerank (days 6–7) | BM25 sparse vectors + RRF fusion, cross-encoder reranker, score threshold. `techdesk experiment retrieval` grid on dev, choose a config, confirm once on test. Comparison table in the README. | The chosen config is backed by the table | "Hybrid + rerank lifted Recall@5 from X to Y on error-code queries, at Z ms cost." |
@@ -290,7 +292,7 @@ the job**.
 | **5** | LangGraph agent (days 9–11) | State, nodes, graph, ToolNode, SQLite checkpointer, interrupt/approval, step limit, MCP-client tool loading. CLI `ask` and `chat`. Graph tests with a fake LLM. | All graph tests are green with 0 LLM calls. A manual demo of UC-01/04/05/07 works (budgeted). | State machines vs loops, human-in-the-loop, persistence |
 | **6** | Guardrails + security (day 12) | Port and type week 6 guardrails. Add citation check, off-topic check, untrusted-context wrapping, injection scan at ingestion, PII redaction in traces. Write `security.jsonl`. Threat-model table → tests. | Pre-LLM security eval green in CI; poisoned-doc test causes no side effect | OWASP LLM Top 10, defence in depth |
 | **7** | Observability (day 13) | Typed tracer with spans per node/tool/LLM/guard, structured logs, run metadata (commit, config hash, dataset version), `techdesk stats`, 👍/👎 feedback → `golden add --from-trace` | p50/p95 per stage visible; a trace becomes a golden case in one command | "Evals and monitoring share the same trace data." |
-| **8** | RAG + agent evals (days 14–15) | Faithfulness (local NLI), correctness, citation, abstention; LLM judge (different model, rubric, cache) **calibrated on 20 hand-scored cases**; `agent.jsonl` + trajectory/tool-arg/task-success metrics; full red-team; `evals.yml`. One full budgeted run on the test split. | Results table committed; all thresholds met or the gaps documented | How to evaluate a nondeterministic system and trust the judge |
+| **8** | RAG + agent evals (days 14–15) | Faithfulness (local NLI), correctness, citation, abstention; LLM judge (different model, rubric, cache) **calibrated on 20 hand-scored cases**; `agent.jsonl` + trajectory/tool-arg/task-success metrics; full red-team; `techdesk-evals.yml`. One full budgeted run on the test split. | Results table committed; all thresholds met or the gaps documented | How to evaluate a nondeterministic system and trust the judge |
 | **9** | Polish (days 16–17) | README (pitch, diagram, quick start, **eval + experiment tables**, threat model summary, design decisions, limitations), coverage ≥ 80%, publish weeks 1–6 as a portfolio repo, 2-minute demo video | Everything in requirements §6 is met | Communicating your work |
 | **S** | Stretch (optional) | Semantic chunking, an LLM-based safety classifier, Langfuse/OpenTelemetry export, FastAPI `/ask`, streaming answers, a RAGAS cross-check | — | Shows you measure before you add complexity |
 

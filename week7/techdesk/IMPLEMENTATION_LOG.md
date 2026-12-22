@@ -81,7 +81,7 @@ Groq-calling command shows its request count and asks first.
 15. Ran `uv run techdesk info`: reads `week7/.env` correctly (key "set").
 16. Ran the dependency audit (`uv export` → `pip-audit -r`): 1 finding (below).
 17. Wrote [SECURITY.md](SECURITY.md) with an accepted-risk table.
-18. Wrote [.github/workflows/ci.yml](.github/workflows/ci.yml):
+18. Wrote `.github/workflows/ci.yml` (later moved to the GENAI root, see Phase 0b):
     - triggers: push to `main`, PRs, manual; `permissions: contents: read`; cancels superseded runs
     - job `quality`: `uv sync --locked` → ruff check → ruff format check → mypy → pip-audit (ignoring only the documented CVE)
     - job `tests`: pytest with coverage → upload `coverage.xml` artifact
@@ -112,6 +112,32 @@ Groq-calling command shows its request count and asks first.
 ### Commit
 - `69d1260` chore: phase 0 project setup (51 files)
 
+---
+
+## Phase 0b: Move into the GENAI repo and push (2026-12-22)
+
+**Goal:** keep TechDesk in the same GitHub repo as weeks 1–6 (`AryaJawarkar/GENAI`) instead of a new repo.
+
+### Steps
+1. Found that `GENAI/` is now a single git repo (remote `git@github.com:AryaJawarkar/GENAI.git`, 1 commit `10917b5` "weeks 1-6"); the old per-day `.git` folders are gone.
+2. Safety checks before touching it: `week7/` untracked; root `.gitignore` ignores `.env` and `.env.*`, so `week7/.env` **cannot be committed** (`git check-ignore` confirmed); no `.env` tracked; `git fetch`, so local `main` = `origin/main`.
+3. Problem: `week7/techdesk` had its own `.git`. Adding it as-is would make an embedded repo (an empty gitlink on GitHub).
+4. Merged its history with **git subtree** so both commits survive:
+   - moved `week7/techdesk` → `GENAI/.techdesk-import` (temporary)
+   - `git subtree add --prefix=week7/techdesk ./.techdesk-import main`, giving merge commit `741cd74`
+   - `diff -rq` imported vs original: identical except the empty `evals/data/` (git doesn't track empty dirs), so added `evals/data/.gitkeep`
+   - confirmed `69d1260` and `02c0f13` exist in GENAI history
+   - moved `.venv` back, deleted the temporary copy (including its old `.git`)
+5. Problem: GitHub only runs workflows from the **repo root** `.github/workflows/`. Moved `week7/techdesk/.github/workflows/ci.yml` → `GENAI/.github/workflows/techdesk-ci.yml` (`git mv`) and changed it:
+   - `defaults.run.working-directory: week7/techdesk`
+   - `paths:` filter, so it runs only when `week7/techdesk/**` or the workflow itself changes (weeks 1–6 edits don't trigger it)
+   - uv cache keyed on `week7/techdesk/uv.lock`; coverage artifact path updated
+6. Updated docs for the new workflow location: SECURITY.md link, plan.md tree + CI section (`techdesk-ci.yml`, future `techdesk-evals.yml`), test-plan.md §7.
+7. Re-ran all checks from `week7/techdesk` (below), committed, pushed to `origin main`.
+
+### Verification
+- ruff ✅ · format ✅ · mypy strict ✅ · pytest 16 passed, 100% coverage ✅ · workflow YAML valid ✅
+- Groq requests used: **0**
+
 ### Pending
-- [ ] Create an empty GitHub repo (by hand, since `gh` isn't installed), then `git remote add origin <url>` + `git push -u origin main`
-- [ ] Confirm the first CI run is green on GitHub
+- [ ] Check the first **TechDesk CI** run on GitHub → Actions tab (if `astral-sh/setup-uv@v6` or `actions/checkout@v5` versions need bumping, fix there)

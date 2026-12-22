@@ -1,19 +1,30 @@
-# CI: runs on every push and pull request. Makes 0 LLM calls (no secrets needed).
-# Later phases add the `retrieval-eval` and `security-eval` gate jobs (see test-plan.md §7).
-name: CI
+# TechDesk CI (week7/techdesk). Runs only when TechDesk files change.
+# Makes 0 LLM calls, so no secrets are needed.
+# Later phases add the `retrieval-eval` and `security-eval` gate jobs (see week7/techdesk/test-plan.md §7).
+name: TechDesk CI
 
 on:
   push:
     branches: [main]
+    paths:
+      - "week7/techdesk/**"
+      - ".github/workflows/techdesk-ci.yml"
   pull_request:
+    paths:
+      - "week7/techdesk/**"
+      - ".github/workflows/techdesk-ci.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: techdesk-ci-${{ github.ref }}
   cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: week7/techdesk
 
 jobs:
   quality:
@@ -24,6 +35,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
+          cache-dependency-glob: week7/techdesk/uv.lock
       - name: Install (locked)
         run: uv sync --locked
       - name: Ruff lint
@@ -46,6 +58,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
+          cache-dependency-glob: week7/techdesk/uv.lock
       - name: Install (locked)
         run: uv sync --locked
       - name: Pytest (no slow / eval tests; network blocked by conftest)
@@ -54,5 +67,5 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: coverage-xml
-          path: coverage.xml
+          name: techdesk-coverage-xml
+          path: week7/techdesk/coverage.xml
