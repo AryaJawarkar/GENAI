@@ -5,7 +5,8 @@ a LangGraph agent with human-in-the-loop ticketing, guardrails, tracing, pytest 
 
 **Status:** Phase 0 (setup) done. Next is Phase 1 (corpus + ingestion).
 Docs: [requirements.md](requirements.md) (use cases first) · [plan.md](plan.md) ·
-[test-plan.md](test-plan.md) · [quality-and-safety.md](quality-and-safety.md) · [SECURITY.md](SECURITY.md)
+[test-plan.md](test-plan.md) · [quality-and-safety.md](quality-and-safety.md) · [SECURITY.md](SECURITY.md) ·
+[IMPLEMENTATION_LOG.md](IMPLEMENTATION_LOG.md) (every step taken, phase by phase)
 
 ## Quick start
 
