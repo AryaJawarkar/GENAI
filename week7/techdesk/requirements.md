@@ -94,7 +94,9 @@ an AST, not `eval`.
   cross-encoder **reranker** (retrieve 20, keep 5) are built in and switchable by config.
   The production setting is chosen by the chunking/retrieval experiment
   ([quality-and-safety.md](quality-and-safety.md) Part A). A component stays on only if
-  it improves the eval by ≥ 3 points.
+  it improves the eval by ≥ 3 points. *Phase 3 result:* hybrid on (+4.1), reranker off
+  (+2.0 at ~100× latency), heading chunks + MiniLM kept. Chunkers are compared at an equal
+  context-token budget, because @k metrics favour big chunks on a small corpus.
 - **FR-7a** At least 4 chunking strategies are implemented and compared (fixed 256,
   fixed 512, heading-aware + cap, heading-aware + parent context). Tables and code
   blocks are never split.

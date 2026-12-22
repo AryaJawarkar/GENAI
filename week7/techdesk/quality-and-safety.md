@@ -71,9 +71,23 @@ leakage = 0 and p95 latency under 1 s on a laptop. A more complex option (hybrid
 reranker) is kept **only if it beats the simpler one by at least 3 points** on the
 dev split. The winner is confirmed **once** on the test split, and the table goes in the README.
 
-*Talking point:* "I compared 5 chunking strategies and 4 retrieval setups on a labelled
-dataset. Hybrid plus reranking improved Recall@5 from X to Y, mostly on error-code
-queries, at a cost of Z ms."
+**What actually happened (Phase 3, see IMPLEMENTATION_LOG):** 40 configs (C1–C4 × MiniLM /
+bge-small × dense, BM25, hybrid, dense+rerank, hybrid+rerank). Applying the rule above as
+written picked fixed512 + hybrid, because on a 5.5k-token corpus 5 big chunks are 28% of all
+docs and cover ~5 labelled sections each. The rule was refined into two stages, each metric
+used where it is fair: (1) chunker × embedder on an **equal 600-token reading budget**
+(recall + fact recall within the budget), incumbent kept unless ≥ 3 points; (2) retrieval
+stages on the same chunks with recall@5 + nDCG@5, ≥ 3 points per added stage. Result:
+heading + MiniLM + **hybrid** (+4.1 points); the reranker added only +2.0 at ~100× latency
+and is off by default (still switchable). R5 (query rewrite) needs the LLM, so it is
+measured in the agent eval (Part D), not here. Test split: recall@5 0.725 → 0.883.
+
+*Talking point:* "I compared 4 chunking strategies, 2 embedding models and 5 retrieval
+setups (40 configs) on a labelled dataset. The naive comparison picked 512-token chunks;
+I found that was chunk size gaming the metric on a small corpus and fixed it with an equal
+token budget. Hybrid BM25 + dense search then raised test Recall@5 from 0.725 to 0.883 for
++2 ms, mostly on keyword, table and error-code queries. A cross-encoder reranker added only
+2 more points at ~100x latency, so it is switchable but off."
 
 ---
 

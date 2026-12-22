@@ -206,7 +206,7 @@ Legend for priority: **P1** must pass before the phase is done · **P2** should 
 | TC-RR-01 | Reranker with a stub scorer | Output order follows the scores; length = keep_k | L1 | P1 |
 | TC-RR-02 | Reranker / hybrid switched off in config | The pipeline skips that stage (the experiment depends on this) | L1 | P1 |
 | TC-CTX-01 | Context assembly | Deduplicates, keeps section paths, respects the token budget | L1 | P2 |
-| TC-EXP-01 | `techdesk experiment retrieval` on the fixture corpus | Writes a table with every config × metric + latency | L3 | P2 |
+| TC-EXP-01 | `python -m evals.experiment` (grid runner) with fake models | Writes a table with every config × metric + latency; the selection rule (≥ 3 points, leakage 0, p95 < 1 s, fact recall not lower) picks correctly | L3 | P2 |
 
 ### 5.10 Eval metrics are themselves tested (Phases 2 and 8)
 

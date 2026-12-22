@@ -5,7 +5,8 @@ For each file, compared with what the store already has:
 - new or changed: old chunks deleted, new chunks embedded and upserted
 - deleted from the folder: its chunks are removed
 
-Every file is validated first, so one bad file means nothing is written.
+Every file is validated first, so one bad file means nothing is written. If the store
+keeps BM25 vectors (``store.sparse``), a sparse embedder is required.
 """
 
 from dataclasses import dataclass, field
@@ -14,6 +15,7 @@ from pathlib import Path
 from techdesk.ingest.chunkers import Chunker
 from techdesk.ingest.loader import load_folder
 from techdesk.retrieval.embedder import Embedder
+from techdesk.retrieval.sparse import SparseEmbedder
 from techdesk.retrieval.store import VectorStore
 
 
@@ -38,8 +40,14 @@ class IngestReport:
 
 
 def ingest_folder(
-    docs_dir: Path, chunker: Chunker, embedder: Embedder, store: VectorStore
+    docs_dir: Path,
+    chunker: Chunker,
+    embedder: Embedder,
+    store: VectorStore,
+    sparse_embedder: SparseEmbedder | None = None,
 ) -> IngestReport:
+    if store.sparse and sparse_embedder is None:
+        raise ValueError("store keeps BM25 vectors but no sparse embedder was given")
     docs = load_folder(docs_dir)  # raises before any write if a file is invalid
     store.ensure_collection()
     stored = store.source_hashes()
@@ -51,9 +59,13 @@ def ingest_folder(
             report.unchanged.append(doc.source)
             continue
         chunks = chunker.chunk(doc)
-        vectors = embedder.embed_documents([c.text for c in chunks])
+        texts = [c.text for c in chunks]
+        vectors = embedder.embed_documents(texts)
+        sparse = None
+        if store.sparse and sparse_embedder is not None:
+            sparse = sparse_embedder.embed_documents(texts)
         store.delete_source(doc.source)
-        store.upsert(chunks, vectors, doc.content_hash)
+        store.upsert(chunks, vectors, doc.content_hash, sparse)
         report.chunks_written += len(chunks)
         (report.added if previous is None else report.updated).append(doc.source)
 

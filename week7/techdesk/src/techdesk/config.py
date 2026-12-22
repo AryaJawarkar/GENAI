@@ -9,6 +9,7 @@ Nothing happens at import time: call :func:`get_settings` to build the settings
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -55,6 +56,14 @@ class Settings(BaseSettings):
     # Phase 2 showed scores can't separate answerable from unanswerable questions (an
     # unanswerable one scored 0.78, an answerable one 0.40), so refusal is the LLM's job.
     min_score: float = Field(default=0.30, ge=0.0, le=1.0)
+    # Stages switchable for the Phase 3 experiment (FR-7). Defaults = the experiment winner:
+    # heading chunks + MiniLM + hybrid (+4.1 points on dev); rerank rejected (+2.0, ~100x slower).
+    retrieval_mode: Literal["dense", "sparse", "hybrid"] = "hybrid"  # Phase 3 winner
+    rerank: bool = False
+    sparse_model: str = "Qdrant/bm25"
+    reranker_model: str = "Xenova/ms-marco-MiniLM-L-6-v2"
+    rerank_candidates: int = Field(default=20, gt=0)  # retrieve this many, rerank, keep top_k
+    max_context_tokens: int = Field(default=1500, gt=0)  # budget for chunks sent to the LLM
 
     # --- agent limits / budgets (NFR-1) ------------------------------------
     max_steps: int = Field(default=6, gt=0)

@@ -1,23 +1,12 @@
 {
-  "_comment": "CI gate for `python -m evals.retrieval_eval --split test --gate`. Set from the first baseline (heading, all-MiniLM-L6-v2, test split: recall@5 0.725, mrr 0.758, ndcg@5 0.722, hit@3 0.800, fact_recall@5 1.000) minus ~0.02 for cross-machine float noise. fact_recall@5 has only 8 test cases, so one miss = 0.875; min 0.85 allows one. Rule: only ever raise these, never lower them to make CI pass.",
+  "_comment": "CI gate for `python -m evals.retrieval_eval --split test --gate` (runs the configured default: heading chunks, all-MiniLM-L6-v2, hybrid dense+BM25 RRF, no rerank). Phase 2 baseline (dense): recall@5 0.725, mrr 0.758, ndcg@5 0.722, hit@3 0.800. Phase 3 confirmed on test once (hybrid): recall@5 0.883, mrr 0.838, ndcg@5 0.821, hit@3 0.900, hit@1 0.750, fact_recall@5 0.875 (rag-006 miss, known, see IMPLEMENTATION_LOG Phase 3). Mins = confirmed values minus ~0.02 for cross-machine float noise. fact_recall@5 has only 8 test cases, so one miss = 0.875; min 0.85 allows exactly one. Rule: only ever raise these, never lower them to make CI pass.",
   "retrieval": {
-    "recall@5": {
-      "min": 0.7
-    },
-    "mrr": {
-      "min": 0.73
-    },
-    "ndcg@5": {
-      "min": 0.7
-    },
-    "hit@3": {
-      "min": 0.78
-    },
-    "version_leakage": {
-      "max": 0.0
-    },
-    "fact_recall@5": {
-      "min": 0.85
-    }
+    "recall@5": {"min": 0.86},
+    "mrr": {"min": 0.81},
+    "ndcg@5": {"min": 0.80},
+    "hit@3": {"min": 0.88},
+    "hit@1": {"min": 0.73},
+    "version_leakage": {"max": 0.0},
+    "fact_recall@5": {"min": 0.85}
   }
 }

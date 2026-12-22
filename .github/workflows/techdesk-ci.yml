@@ -82,11 +82,13 @@ jobs:
           cache-dependency-glob: week7/techdesk/uv.lock
       - name: Install (locked)
         run: uv sync --locked
-      - name: Cache embedding model (~90 MB)
+      # MiniLM embeddings (~90 MB) + Qdrant/bm25 (tiny) + ms-marco reranker (~80 MB, only
+      # downloaded if the configured pipeline reranks). Bump the key when models change.
+      - name: Cache local models
         uses: actions/cache@v4
         with:
           path: week7/techdesk/.cache/models
-          key: fastembed-all-MiniLM-L6-v2-v1
+          key: fastembed-minilm-bm25-msmarco-v2
       - name: Retrieval eval with gate (thresholds in evals/thresholds.json)
         run: uv run python -m evals.retrieval_eval --split test --gate
       - name: Upload eval results

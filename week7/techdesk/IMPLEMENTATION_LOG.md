@@ -261,3 +261,122 @@ pipeline with 4 chunking strategies (FR-1…4, FR-7a).
 
 ### Commit
 - `feat(techdesk): phase 2 golden datasets + retrieval eval gate` (pushed to `origin/main`; hash in `git log`)
+
+---
+
+## Phase 3: Hybrid search + reranker experiment (2026-12-22)
+
+**Goal:** build BM25 hybrid search and a cross-encoder reranker as switchable stages, compare
+chunkers × embedders × retrieval setups on dev, keep only what earns ≥ 3 points, confirm once
+on test, raise the CI gate. 0 LLM calls.
+
+### Steps
+1. Checked the APIs before coding: fastembed has `Qdrant/bm25` (sparse) and
+   `Xenova/ms-marco-MiniLM-L-6-v2` (cross-encoder, ~80 MB); Qdrant has `Modifier.IDF`,
+   `Prefetch`, `Fusion.RRF`. Smoke-tested BM25 + IDF in local Qdrant (`E42`, `kestrel-fw` matched
+   exactly; `weight` didn't match "weighs", which shows BM25's stemming limits).
+2. `config.py`: `retrieval_mode` (dense/sparse/hybrid), `rerank`, `sparse_model`,
+   `reranker_model`, `rerank_candidates=20`, `max_context_tokens=1500`.
+3. `retrieval/sparse.py`: `SparseVector`, `SparseEmbedder` protocol, `FastEmbedSparse` (lazy),
+   `FakeSparseEmbedder` (hashed word counts; binary query side).
+4. `retrieval/reranker.py`: `Reranker` protocol, `CrossEncoderReranker` (lazy; logits → sigmoid so
+   scores are 0–1), `FakeReranker` (share of query words in the text).
+5. `store.py`: optional named sparse vector `bm25` with IDF modifier (`sparse=True`), sparse
+   upsert, `search_sparse`, a shared `_query`, and `verify()` (missing collection / wrong schema →
+   `StoreError` with advice). Existing callers are unchanged (sparse is off by default).
+6. `ingest/pipeline.py`: optional `sparse_embedder`; refuses a BM25 store without one.
+7. `retrieval/pipeline.py`: `RetrievalConfig` (mode, rerank, top_k, candidates, rrf_k=60,
+   min_score), `rrf_scores`/`rrf_fuse` (**RRF in Python, not Qdrant prefetch fusion**, so it is
+   testable against hand-worked numbers), `rerank_hits`, `Retriever` (retrieve → fuse → rerank →
+   floor; candidates fetched only when a later stage needs them), `assemble_context` (dedupe,
+   numbered `[n] citation` blocks, token budget, skip-and-continue).
+   The `min_score` floor applies only to calibrated scores (cosine, reranker probability), not to
+   RRF or BM25.
+8. `retrieval/__init__.py`: `open_store` always keeps BM25 vectors (switching modes needs no
+   re-ingest); `real_sparse_embedder`, `real_reranker`, `retrieval_config`, `build_retriever`.
+9. CLI: `ingest` writes BM25 too and gains `--rebuild`; `search` runs the configured pipeline
+   with `--mode` and `--rerank/--no-rerank` overrides, and prints the setup name. `info` shows
+   the retrieval setup.
+10. `evals/retrieval_eval.py`: now runs through `Retriever`. `build_index` (one throwaway index
+    serves every mode), `evaluate`, per-query latency (p50/p95, model warm-up first),
+    `--mode`/`--rerank` flags, setup name in the results file name.
+11. Tests: `test_retrieval_pipeline.py` (RRF hand calculations, k effect, ties, rerank order and
+    keep, stage switches, floor, misconfiguration, context dedupe and budget),
+    `test_hybrid_search.py` (TC-HYB-01 with a deliberately misleading dense model: BM25 rescues
+    `E42`; sparse schema, filters, empty query, schema mismatch, `verify`),
+    CLI tests with a `fake_models` fixture, slow `test_real_hybrid.py` (real BM25, cross-encoder,
+    full hybrid+rerank pipeline), factory tests.
+12. `evals/experiment.py`: grid 4 chunkers × {MiniLM, bge-small-en-v1.5} × {dense, sparse,
+    hybrid, dense+rerank, hybrid+rerank} = 40 configs on dev, table + JSON, `--reselect`.
+    bge-small is used without its optional query instruction (fastembed doesn't add it, and
+    v1.5 doesn't need it).
+13. **Run 1** (28 min, mostly the reranker on CPU): the rule as planned (best recall@5 +
+    nDCG@5) picked **fixed512 + hybrid**. Checked why: fixed512 makes only 18 chunks from
+    16 docs (309 tokens on average, 4.9 labelled sections per chunk), so its top-5 is **28% of
+    the whole 5.5k-token corpus**. Section metrics reward chunk size, the same "gameable metric"
+    lesson as Phase 2 but in the other direction.
+14. Added **token-budgeted metrics**: `recall@600t`, `fact_recall@600t`, `chunks@600t`, scoring
+    only what `assemble_context` would hand the LLM within 600 tokens (just above the largest
+    chunk, 505). The number was fixed before seeing budgeted results.
+15. **Run 2** (28 min): fixed512 fell to the bottom (dense 0.683). But the plain argmax picked
+    parent + bge-small + dense, 0.4 points above heading + MiniLM (noise: one query is about
+    2.3 points). The budget score also saturates (baseline 0.975, so hybrid could gain 2.5 points
+    at most).
+16. Made the rule **two-stage**, each metric used where it is fair: (1) chunker × embedder on
+    the budget score, incumbent kept unless ≥ 3 points; (2) retrieval stages on the same chunks
+    with k score = mean(recall@5, nDCG@5), ≥ 3 points per added stage, fact recall not lower,
+    p95 < 1 s, leakage 0. Re-applied with `--reselect` (no re-run): **heading + MiniLM + hybrid**
+    (+4.1); hybrid + rerank +2.0 → rejected; dense + rerank lost to hybrid at the same level.
+17. Dev per tag, dense → hybrid: keyword MRR 0.70 → 0.90, table recall 0.95 → 1.00,
+    version-trap recall 0.88 → 1.00, error-code about the same (0.71 → 0.69 MRR).
+18. **Test split, once:** recall@5 0.725 → **0.883**, MRR 0.758 → 0.838, nDCG@5 0.722 → 0.821,
+    hit@1 0.65 → 0.75, hit@3 0.80 → 0.90, p95 6 → 8 ms. Fact recall@5 1.000 → **0.875**.
+19. Investigated the fact-recall miss, **rag-006** ("How do I fix error E42?"): the runbook's
+    *Steps* section (it has `kestrel-fw update --npu`) was rank 5 with dense and is out of the
+    top 7 with hybrid. BM25 prefers sections that repeat "E42", and two overlapping chunks of
+    the error-code table take two slots. Accepted (large net gain; still passes ≥ 0.85) and
+    logged as a known regression. Ideas for later: at most one chunk per section in the top-k,
+    or re-check in the Phase 8 answer eval.
+20. Default `retrieval_mode = "hybrid"`, `rerank = False`. `thresholds.json` raised (recall@5
+    ≥ 0.86, MRR ≥ 0.81, nDCG@5 ≥ 0.80, hit@3 ≥ 0.88, new hit@1 ≥ 0.73; fact recall stays at
+    ≥ 0.85; leakage 0). Gate passes on hybrid and **fails if the pipeline falls back to dense**
+    (checked), so CI now protects the gain.
+21. CI: model cache key `fastembed-minilm-bm25-msmarco-v2` (MiniLM + BM25; the reranker only
+    downloads if switched on). The gate step is unchanged and picks up the new default.
+22. Rebuilt the local indexes: `techdesk ingest --all --rebuild` (34 / 18 / 79 / 107 chunks).
+23. Docs: README (experiment table, selection, test confirmation, known regression),
+    quality-and-safety A.4 ("what actually happened" + talking point), requirements FR-7
+    result, test-plan TC-EXP-01 (entry point is `python -m evals.experiment`, because `src/`
+    must not import `evals/`). R5 (query rewrite) needs the LLM, so it moves to the agent eval.
+
+### Problems & fixes
+| Problem | Fix |
+|---|---|
+| CLI `search` on an old dense-only collection crashed inside Qdrant (`Sparse vector bm25 is not found`), caught by a new test | `VectorStore.verify()` before searching → clean `search failed: … --rebuild` |
+| CLI tests patched only `cli.real_embedder`, but `build_retriever` uses the factories in `techdesk.retrieval` | `fake_models` fixture patches both modules (embedder, sparse, reranker) |
+| My expected hybrid order in a unit test was wrong (`a,c,b`) | Hand-checked: c = 1/63 + 1/61 > a = 1/61, so `c,a,b` is right; fixed the test, not the code |
+| `ResourceWarning: unclosed database` after `--rebuild` | Same upstream qdrant-client local `delete_collection` leak as Phase 1: scoped filter + `gc.collect()` on that test |
+| Experiment output hidden while running (piped through `tail`) | Second run: `PYTHONUNBUFFERED=1`, log to a file, progress line per config |
+| Naive selection picked fixed512 (chunk-size bias), then a 0.4-point noise switch | Token-budget metrics + two-stage rule with incumbent protection (steps 13–16) |
+| mypy: unused `type: ignore`s in tests, `Row(**dict)` typing | Removed (tests use relaxed typing; protocols accept the stubs); `dataclasses.replace` |
+
+### Decisions
+- **Hybrid on, reranker off (but switchable).** Rerank p95 is 0.5–2 s on this laptop CPU and
+  adds ≤ 2 points on top of hybrid.
+- **RRF in Python** (k=60), not Qdrant server-side fusion: transparent and unit-tested.
+- **Production collections always store BM25**, so modes switch by config with no re-ingest.
+- **Chunkers are compared at an equal token budget; retrieval stages at @k on the same
+  chunks.** The refinement was made after seeing run 1, which is stated openly here and in the
+  docs. Each change targets a specific measured bias, and the test split was only touched once,
+  after the choice.
+- **Keep heading + MiniLM** (no switch for less than 3 points).
+- rag-006 accepted as a known regression rather than tuning on test.
+
+### Verification
+- ruff ✅ · format ✅ · mypy strict (56 files) ✅ · pytest **180 passed**, 95.5% coverage ✅ ·
+  slow **11 passed** (real MiniLM, BM25, cross-encoder) ✅
+- Gate on test: hybrid **PASSED** ✅; dense **FAILED** under the new thresholds ✅ (as intended)
+- Groq requests used: **0**
+
+### Commit
+- `feat(techdesk): phase 3 hybrid search, reranker, retrieval experiment` (pushed to `origin/main`)
