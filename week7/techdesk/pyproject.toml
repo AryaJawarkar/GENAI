@@ -1,0 +1,101 @@
+[project]
+name = "techdesk"
+version = "0.1.0"
+description = "Agentic engineering-support assistant: RAG over product docs, MCP tools, LangGraph agent with human-in-the-loop, evals and guardrails."
+readme = "README.md"
+authors = [
+    { name = "Arya Jawarkar", email = "arya.jawarkar@ignitesol.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "fastembed>=0.10.0",
+    "langchain-core>=1.9.6",
+    "langchain-groq>=1.2.1",
+    "langchain-mcp-adapters>=0.3.2",
+    "langgraph>=1.3.5",
+    "langgraph-checkpoint-sqlite>=3.2.0",
+    "mcp>=1.30.0",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "pyyaml>=6.0.5",
+    "qdrant-client>=1.21.0",
+    "typer>=0.29.5",
+]
+
+[project.scripts]
+techdesk = "techdesk.cli:app"
+
+[build-system]
+requires = ["uv_build>=0.11.32,<0.12.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "mypy>=2.5.0",
+    "pip-audit>=2.10.1",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.8",
+    "types-pyyaml>=6.0.12.20261220",
+]
+
+# ---------------------------------------------------------------- tooling
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = ["src", "tests", "evals"]
+extend-exclude = ["*.md"]  # docs are prose, not code to format
+
+[tool.ruff.lint]
+select = [
+    "E", "W",   # pycodestyle
+    "F",        # pyflakes
+    "I",        # isort
+    "B",        # bugbear
+    "UP",       # pyupgrade
+    "SIM",      # simplify
+    "N",        # naming
+    "RUF",      # ruff-specific
+    "S",        # bandit security checks
+    "ANN",      # type annotations present
+]
+ignore = ["RUF001", "RUF002", "RUF003"]  # allow unicode arrows / symbols in strings and comments
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "ANN"]  # assert is fine in tests; fixtures need not be annotated
+
+[tool.mypy]
+strict = true
+python_version = "3.13"
+files = ["src", "tests"]
+plugins = ["pydantic.mypy"]
+warn_unreachable = true
+
+[[tool.mypy.overrides]]
+module = ["tests.*"]
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers", "--strict-config", "-m", "not slow and not eval"]
+markers = [
+    "slow: uses real local models (embedding / reranker / NLI); deselected by default",
+    "eval: calls the real LLM (Groq) and costs requests; never runs unless asked with -m eval",
+    "network: test is allowed to open non-local network connections",
+]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.coverage.run]
+source = ["techdesk"]
+branch = true
+omit = ["*/techdesk/cli.py"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+fail_under = 80
+exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError", "@overload"]
