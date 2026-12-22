@@ -167,12 +167,14 @@ GENAI/.github/workflows/
 1. `loader.py` reads each `.md` file and splits the YAML front-matter from the body.
 2. `chunker.py` splits the body by `#`/`##`/`###` headings first, so a chunk never mixes
    two topics and the heading path becomes the citation (`datasheet.md § Power > Input`).
-   A section that is too long is split again at about 500 tokens with about 15% overlap.
+   A section that is too long is split again at about 180 tokens with a 30-token overlap
+   (MiniLM truncates at 256 word-piece tokens; see IMPLEMENTATION_LOG Phase 1).
 3. `store.py` embeds each chunk and upserts it with a **deterministic UUID** made from
    `source|section|index`. Before upserting a file, it deletes that file's old chunks
    (filter `source == x`). Re-running ingestion is therefore safe and changed files stay
    in sync.
-4. Payload indexes on `product`, `version` and `doc_type` make filters fast.
+4. Payload indexes on `source`, `product`, `versions`, `doc_type`, `strategy` make filters
+   fast on a Qdrant server (local embedded mode ignores them, so they're skipped there).
 
 *Why:* In weeks 3/4 each line was one document and the collection was dropped at import
 time. Real RAG systems care about chunk boundaries, metadata and idempotent re-indexing.

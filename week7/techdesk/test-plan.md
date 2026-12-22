@@ -81,7 +81,7 @@ Legend for priority: **P1** must pass before the phase is done · **P2** should 
 
 | ID | Test | Expected | Level | Pri |
 |---|---|---|---|---|
-| TC-ING-01 | Load a markdown file with valid front-matter | A `Document` with correct `product`, `version`, `doc_type`, `title` and body | L1 | P1 |
+| TC-ING-01 | Load a markdown file with valid front-matter | A `Document` with correct `product`, `versions`, `doc_type`, `title` and body | L1 | P1 |
 | TC-ING-02 | Load a file with front-matter missing or invalid | A clear validation error naming the file. Nothing is ingested. | L1 | P1 |
 | TC-ING-03 | Chunk a doc with 3 `##` headings | At least 3 chunks. No chunk crosses a heading. `section` = heading path | L1 | P1 |
 | TC-ING-04 | Chunk a very long section | Split into pieces no longer than max size, with the configured overlap between neighbours | L1 | P1 |
@@ -90,7 +90,7 @@ Legend for priority: **P1** must pass before the phase is done · **P2** should 
 | TC-ING-07 | Ingest the same folder twice | Point count unchanged (idempotent) | L3 | P1 |
 | TC-ING-08 | Change one file and re-ingest | That file's old chunks are gone and the new ones are present. Other files untouched | L3 | P1 |
 | TC-ING-09 | Delete a file and re-ingest | Its chunks are removed from Qdrant | L3 | P2 |
-| TC-ING-10 | Payload indexes exist after ingest | Indexes on `product`, `version`, `doc_type` | L3 | P2 |
+| TC-ING-10 | Payload indexes requested in server mode | Indexes on `source`, `product`, `versions`, `doc_type`, `strategy`; skipped in local mode | L3 | P2 |
 
 ### 5.2 Retrieval: UC-01, 02, 03 (Phase 2)
 

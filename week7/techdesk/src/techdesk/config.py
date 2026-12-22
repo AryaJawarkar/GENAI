@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     tickets_db: Path = PROJECT_ROOT / "tickets.sqlite"
     checkpoints_db: Path = PROJECT_ROOT / "checkpoints.sqlite"
     traces_dir: Path = PROJECT_ROOT / "traces"
+    model_cache_dir: Path = PROJECT_ROOT / ".cache" / "models"  # fastembed downloads (git-ignored)
 
     # --- retrieval ----------------------------------------------------------
     collection_name: str = "kestrel_docs"

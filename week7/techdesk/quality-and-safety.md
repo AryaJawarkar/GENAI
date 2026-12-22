@@ -36,9 +36,9 @@ on and off. Section A.4 is the experiment that decides which stages we keep.
 | ID | Strategy | How | Expected strength | Expected weakness |
 |---|---|---|---|---|
 | C1 | Fixed size | 256 tokens, 32 overlap | Simple baseline | Cuts tables and topics mid-way |
-| C2 | Fixed size, large | 512 tokens, 64 overlap | More context per hit | Less precise, more noise for the LLM |
-| C3 | **Heading-aware + size cap** (planned default) | Split on `#/##/###`, then cap at about 400 tokens with 15% overlap. Prefix each chunk with its heading path | Topic-pure chunks, good citations | Short sections can lack context |
-| C4 | Heading-aware + **parent context** | Index small chunks, but return the whole parent section to the LLM | Precise match *and* full context | More tokens per answer |
+| C2 | Fixed size, large | 512 tokens, 64 overlap | More context per hit | Less precise; **over MiniLM's 256-token limit, so the end of each chunk is never embedded** (kept to measure this) |
+| C3 | **Heading-aware + size cap** (planned default) | Split on `#/##/###`, then cap at about 180 tokens with a 30-token overlap. Prefix each chunk with its heading path | Topic-pure chunks, good citations | Short sections can lack context |
+| C4 | Heading-aware + **parent context** | Index small chunks (about 96 tokens), but return the whole parent section to the LLM | Precise match *and* full context | More tokens per answer |
 | C5 | Semantic (optional) | Split where embedding similarity between neighbouring sentences drops | Natural boundaries | Slower, less predictable |
 
 Special handling for all of them: **tables are never split mid-row**, code blocks are

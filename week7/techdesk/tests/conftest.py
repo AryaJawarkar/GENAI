@@ -5,6 +5,7 @@ requests. The autouse ``_block_network`` fixture fails any test that opens a
 non-loopback connection, unless the test is marked ``@pytest.mark.network``.
 """
 
+import shutil
 import socket
 from collections.abc import Iterator
 from pathlib import Path
@@ -13,6 +14,8 @@ from typing import Any
 import pytest
 
 from techdesk.config import Settings
+from techdesk.retrieval.embedder import FakeEmbedder
+from techdesk.retrieval.store import VectorStore
 
 _LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 
@@ -60,6 +63,32 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     yield
 
 
+FIXTURE_DOCS = Path(__file__).parent / "fixtures" / "docs"
+REAL_DOCS = Path(__file__).parents[1] / "data" / "docs"
+
+
+@pytest.fixture
+def fixture_docs(tmp_path: Path) -> Path:
+    """A writable copy of the small fixture corpus (tests may edit or delete files)."""
+    target = tmp_path / "docs"
+    shutil.copytree(FIXTURE_DOCS, target)
+    return target
+
+
+@pytest.fixture
+def fake_embedder() -> FakeEmbedder:
+    return FakeEmbedder(dim=384)
+
+
+@pytest.fixture
+def store(tmp_path: Path) -> Iterator[VectorStore]:
+    """Embedded on-disk Qdrant in tmp_path with the collection created."""
+    vs = VectorStore.open_local(tmp_path / "qdrant", "test_docs", 384)
+    vs.ensure_collection()
+    yield vs
+    vs.close()
+
+
 @pytest.fixture
 def settings(tmp_path: Path, clean_env: None) -> Settings:
     """Settings isolated from real .env files, with every path inside ``tmp_path``."""
@@ -70,4 +99,5 @@ def settings(tmp_path: Path, clean_env: None) -> Settings:
         tickets_db=tmp_path / "tickets.sqlite",
         checkpoints_db=tmp_path / "checkpoints.sqlite",
         traces_dir=tmp_path / "traces",
+        model_cache_dir=tmp_path / "models",
     )

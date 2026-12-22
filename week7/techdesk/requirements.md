@@ -74,13 +74,16 @@ an AST, not `eval`.
 
 ### 3.1 Ingestion (UC-12)
 - **FR-1** Load `.md` files from a folder. Each file has front-matter: `product`,
-  `version`, `doc_type` (one of datasheet, guide, runbook, release_notes, faq) and `title`.
-- **FR-2** Split by markdown headings first, then by size: about 500 tokens with about
-  15% overlap. Every chunk keeps its `source`, `section` (heading path) and the
+  `versions` (a list; `all` = every version), `doc_type` (one of datasheet, guide, runbook, release_notes, faq) and `title`.
+- **FR-2** Split by markdown headings first, then by size: about 180 tokens with a
+  30-token overlap (the embedding model truncates input at 256 word-piece tokens, so
+  bigger chunks would be partly invisible to search). Every chunk keeps its `source`, `section` (heading path) and the
   front-matter fields.
 - **FR-3** Each chunk's ID is a deterministic hash of `source + section + chunk_index`.
   Re-ingesting upserts. Chunks of a changed or deleted file are removed.
-- **FR-4** Create payload indexes on `product`, `version` and `doc_type`.
+- **FR-4** Create payload indexes on `source`, `product`, `versions`, `doc_type` and
+  `strategy` when running against a Qdrant server (embedded local mode ignores payload
+  indexes; filters still work there, just unindexed).
 
 ### 3.2 Retrieval (UC-01…03)
 - **FR-5** `search_docs(query, top_k, filters)` returns chunks with their score, text
