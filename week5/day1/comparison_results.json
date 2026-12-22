@@ -1,0 +1,66 @@
+{
+  "single": {
+    "answer": "Burj Khalifa architectural height: 828\u202fm (source: https://autorskesperky.com/en/blog/burj-khalifa.html); converted to feet \u2248\u202f2716.5\u202fft.",
+    "totals": {
+      "llm_calls": 3,
+      "prompt_tokens": 1360,
+      "completion_tokens": 133,
+      "reasoning_tokens": 19,
+      "total_tokens": 1493,
+      "llm_latency_s": 2.25,
+      "wall_time_s": 6.49
+    },
+    "per_agent": {
+      "single_agent": {
+        "llm_calls": 3,
+        "prompt_tokens": 1360,
+        "completion_tokens": 133,
+        "reasoning_tokens": 19,
+        "total_tokens": 1493
+      }
+    },
+    "tavily_credits": 1,
+    "correct": {
+      "feet": true
+    }
+  },
+  "multi": {
+    "answer": "Architectural height of the Burj Khalifa: 828\u202fm (source: https://autorskesperky.com/en/blog/burj-khalifa.html). Converted to feet:\u202f2,716.5\u202fft (rounded to 1\u202fdecimal).",
+    "totals": {
+      "llm_calls": 5,
+      "prompt_tokens": 1992,
+      "completion_tokens": 257,
+      "reasoning_tokens": 45,
+      "total_tokens": 2249,
+      "llm_latency_s": 3.27,
+      "wall_time_s": 15.9
+    },
+    "per_agent": {
+      "manager": {
+        "llm_calls": 3,
+        "prompt_tokens": 1564,
+        "completion_tokens": 159,
+        "reasoning_tokens": 18,
+        "total_tokens": 1723
+      },
+      "search_agent": {
+        "llm_calls": 1,
+        "prompt_tokens": 180,
+        "completion_tokens": 38,
+        "reasoning_tokens": 5,
+        "total_tokens": 218
+      },
+      "math_agent": {
+        "llm_calls": 1,
+        "prompt_tokens": 248,
+        "completion_tokens": 60,
+        "reasoning_tokens": 22,
+        "total_tokens": 308
+      }
+    },
+    "tavily_credits": 1,
+    "correct": {
+      "feet": true
+    }
+  }
+}
