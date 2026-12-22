@@ -1,0 +1,31 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# python / tooling
+.venv/
+__pycache__/
+*.py[cod]
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+dist/
+
+# runtime data (rebuilt by `techdesk ingest` / created at runtime)
+qdrant_data/
+traces/
+logs/
+*.sqlite
+*.sqlite3
+*.db
+.cache/
+models_cache/
+
+# eval runs (results are summarised in README; raw runs stay local / CI artifacts)
+evals/results/*
+!evals/results/.gitkeep
+requirements-audit.txt

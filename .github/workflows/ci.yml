@@ -1,0 +1,58 @@
+# CI: runs on every push and pull request. Makes 0 LLM calls (no secrets needed).
+# Later phases add the `retrieval-eval` and `security-eval` gate jobs (see test-plan.md §7).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Lint, types, dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install (locked)
+        run: uv sync --locked
+      - name: Ruff lint
+        run: uv run ruff check .
+      - name: Ruff format
+        run: uv run ruff format --check .
+      - name: Mypy (strict)
+        run: uv run mypy
+      - name: Dependency audit (accepted risks documented in SECURITY.md)
+        run: |
+          uv export --format requirements-txt --no-emit-project --no-hashes --quiet > requirements-audit.txt
+          uv run pip-audit -r requirements-audit.txt --progress-spinner off \
+            --ignore-vuln CVE-2026-137940
+
+  tests:
+    name: Tests (pytest + coverage)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install (locked)
+        run: uv sync --locked
+      - name: Pytest (no slow / eval tests; network blocked by conftest)
+        run: uv run pytest --cov --cov-report=term-missing --cov-report=xml
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-xml
+          path: coverage.xml
